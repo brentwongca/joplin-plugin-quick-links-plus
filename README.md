@@ -60,6 +60,13 @@ notes, which follow in the notebook-based order described above. A newly created
 note can therefore be linked immediately, regardless of its notebook. The number
 of notes shown above the divider is configurable (see *Settings*).
 
+## New notes (this fork)
+
+Type `@@Some title`. If no note has that title, the popup ends with `+ New note "Some title"`,
+which creates the note and inserts a link to it. Set the target notebook by name in the
+plugin settings; empty means the notebook of the open note. Titles containing
+`/ ( ) [ ] { } ; : > ,` cannot be typed after `@@`.
+
 ## Settings
 
 Found under *Options -> Quick Links Plus*:

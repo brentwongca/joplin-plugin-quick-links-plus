@@ -17,6 +17,7 @@ import { parseOutline, matchWindow, OutlineEntry } from './noteParser';
 import { generateUniqueAnchorId, buildAnchorHtml } from './anchorId';
 import { ParentMap, contextRing } from './notebookTree';
 import { pinRecent } from './noteOrder';
+import { canCreate, notebookId } from './newNote';
 
 const SECTION = 'quickLinksPlus';
 const EDITOR_CONTENT_SCRIPT_ID = 'quickLinksPlusEditor';
@@ -29,6 +30,7 @@ const S_ENABLE_ANCHOR_GEN = 'enableAnchorGenerator';
 const S_ENABLE_COPY_MARKS = 'enableCopyMarks';
 const S_COPIED_DURATION = 'copiedDurationMs';
 const S_RECENT_PINNED = 'recentPinnedCount';
+const S_NEW_NOTE_NOTEBOOK = 'newNoteNotebook';
 
 const NOTE_RESULT_LIMIT = 21;
 const OUTLINE_NOTE_LIMIT = 30;
@@ -259,8 +261,10 @@ async function handleEditorMessage(message: any): Promise<any> {
 			const activeNoteId = (await joplin.workspace.selectedNoteIds())[0];
 			const curFolder = await currentFolderId();
 			const q = sanitizeSearch(message.query || '').toLowerCase();
-			const notes = (await searchNotesByTitle(message.query || ''))
-				.filter((n: any) => n.id !== activeNoteId);
+			const found = await searchNotesByTitle(message.query || '');
+			// Checked before dropping the open note, so its own title is not offered.
+			const offerNew = canCreate(message.query || '', found);
+			const notes = found.filter((n: any) => n.id !== activeNoteId);
 
 			// Context ring first (strict), then title relevance (exact, prefix,
 			// contains), then more recently updated. Empty query -> ring, then the
@@ -284,7 +288,19 @@ async function handleEditorMessage(message: any): Promise<any> {
 				folder: folderCache[n.parent_id],
 				recent,
 			}));
-			return { notes: result, showNotebook };
+			return { notes: result, showNotebook, canCreate: offerNew };
+		}
+
+		if (message.command === 'createNote') {
+			const name = await setting<string>(S_NEW_NOTE_NOTEBOOK);
+			await refreshFolderCache(); // the notebook may be newer than the cache
+			const parentId = notebookId(folderCache, name, await currentFolderId());
+			if (!parentId) {
+				await joplin.views.dialogs.showMessageBox(`Quick Links Plus: notebook "${name}" not found. Check the plugin settings.`);
+				return {};
+			}
+			const note = await joplin.data.post(['notes'], null, { title: message.title, parent_id: parentId });
+			return { id: note.id };
 		}
 
 		if (message.command === 'getHeadings') {
@@ -399,6 +415,14 @@ async function registerSettings(): Promise<void> {
 			step: 1,
 			label: 'Recently edited notes at the top of "@@"',
 			description: 'Number of most recently edited notes shown at the top, marked with a clock icon, when "@@" is typed without a search term. 0 disables this; the maximum value (21) sorts the entire list by last edit.',
+		},
+		[S_NEW_NOTE_NOTEBOOK]: {
+			public: true,
+			section: SECTION,
+			type: SettingItemType.String,
+			value: '',
+			label: 'Notebook for notes created from "@@"',
+			description: 'Notebook name. Leave empty to use the notebook of the open note.',
 		},
 		[S_ENABLE_HEADINGS]: {
 			public: true,

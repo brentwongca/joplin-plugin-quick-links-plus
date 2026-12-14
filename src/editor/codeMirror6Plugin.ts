@@ -220,6 +220,21 @@ export default function codeMirror6Plugin(pluginContext: PluginContext, CodeMirr
 				if (selectRequested) selectLinkText(view, from, String(note.title));
 			},
 		}));
+		const title = rest.trim();
+		if (response.canCreate) {
+			options.push({
+				label: `+ New note "${title}"`,
+				apply: async (view: EditorView, _c: Completion, from: number, to: number) => {
+					const select = selectRequested; // reset before the await returns
+					const typed = view.state.sliceDoc(from, to);
+					const created = await pluginContext.postMessage({ command: 'createNote', title });
+					// Skip the insert if the text changed or another note was opened.
+					if (!created || !created.id || view.state.sliceDoc(from, to) !== typed) return;
+					insertText(view, `[${title}](:/${created.id})`, from, to);
+					if (select) selectLinkText(view, from, title);
+				},
+			});
+		}
 		if (options.length === 0 && rest.length > 0) options.push(keepOpenHint('No matches found — delete the last character'));
 		return { from: prefix.from, filter: false, options };
 	};
