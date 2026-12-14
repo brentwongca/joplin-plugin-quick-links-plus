@@ -63,8 +63,8 @@ of notes shown above the divider is configurable (see *Settings*).
 ## New notes (this fork)
 
 Type `@@Some title`. If no note has that title, the popup ends with `+ New note "Some title"`,
-which creates the note and inserts a link to it. Set the target notebook by name in the
-plugin settings; empty means the notebook of the open note. Titles containing
+which creates the note, inserts a link to it and opens "Move to notebook". Cancel leaves the
+note in the notebook of the open note. Titles containing
 `/ ( ) [ ] { } ; : > ,` cannot be typed after `@@`.
 
 ## Settings

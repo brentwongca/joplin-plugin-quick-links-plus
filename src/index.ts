@@ -17,7 +17,7 @@ import { parseOutline, matchWindow, OutlineEntry } from './noteParser';
 import { generateUniqueAnchorId, buildAnchorHtml } from './anchorId';
 import { ParentMap, contextRing } from './notebookTree';
 import { pinRecent } from './noteOrder';
-import { canCreate, notebookId } from './newNote';
+import { canCreate } from './newNote';
 
 const SECTION = 'quickLinksPlus';
 const EDITOR_CONTENT_SCRIPT_ID = 'quickLinksPlusEditor';
@@ -30,7 +30,6 @@ const S_ENABLE_ANCHOR_GEN = 'enableAnchorGenerator';
 const S_ENABLE_COPY_MARKS = 'enableCopyMarks';
 const S_COPIED_DURATION = 'copiedDurationMs';
 const S_RECENT_PINNED = 'recentPinnedCount';
-const S_NEW_NOTE_NOTEBOOK = 'newNoteNotebook';
 
 const NOTE_RESULT_LIMIT = 21;
 const OUTLINE_NOTE_LIMIT = 30;
@@ -292,14 +291,12 @@ async function handleEditorMessage(message: any): Promise<any> {
 		}
 
 		if (message.command === 'createNote') {
-			const name = await setting<string>(S_NEW_NOTE_NOTEBOOK);
-			await refreshFolderCache(); // the notebook may be newer than the cache
-			const parentId = notebookId(folderCache, name, await currentFolderId());
-			if (!parentId) {
-				await joplin.views.dialogs.showMessageBox(`Quick Links Plus: notebook "${name}" not found. Check the plugin settings.`);
-				return {};
-			}
-			const note = await joplin.data.post(['notes'], null, { title: message.title, parent_id: parentId });
+			const note = await joplin.data.post(['notes'], null, { title: message.title, parent_id: await currentFolderId() });
+			// Not awaited: the editor inserts the link while the picker is open. Whatever
+			// owns "moveToFolder" runs, the built-in one or a plugin's replacement.
+			void joplin.commands.execute('moveToFolder', [note.id])
+				.then(() => joplin.commands.execute('focusElementNoteBody'))
+				.catch(error => console.warn('Quick Links Plus: move failed', error));
 			return { id: note.id };
 		}
 
@@ -415,14 +412,6 @@ async function registerSettings(): Promise<void> {
 			step: 1,
 			label: 'Recently edited notes at the top of "@@"',
 			description: 'Number of most recently edited notes shown at the top, marked with a clock icon, when "@@" is typed without a search term. 0 disables this; the maximum value (21) sorts the entire list by last edit.',
-		},
-		[S_NEW_NOTE_NOTEBOOK]: {
-			public: true,
-			section: SECTION,
-			type: SettingItemType.String,
-			value: '',
-			label: 'Notebook for notes created from "@@"',
-			description: 'Notebook name. Leave empty to use the notebook of the open note.',
 		},
 		[S_ENABLE_HEADINGS]: {
 			public: true,
